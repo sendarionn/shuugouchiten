@@ -14,7 +14,8 @@
 
 - TypeScript / React / Vite / Leaflet の静的Webアプリ
 - DB・認証・バックエンドなし
-- GitHub Pagesで無料公開（予定URL: https://sendarionn.github.io/shuugouchiten/ ）、商用利用は対象外
+- GitHub Pagesで無料公開（公開URL: https://sendarionn.github.io/shuugouchiten/ ）、商用利用は対象外
+- `.github/workflows/verify.yml`: `main` を対象とするPRの型検査とビルド（公開しない）
 - `.github/workflows/deploy.yml`: `main` へのプッシュ時のビルドと公開
 - `config/`: 対象地域、運行系統、徒歩乗換、直通運転の定義
 - `scripts/`: 国土数値情報の取得と変換
@@ -22,6 +23,12 @@
 - `src/config.ts`: 所要時間の仮定値と評価の重み
 - `src/lib/graph.ts`: 経路探索
 - `src/lib/meeting.ts`: 合流候補の抽出と評価
+
+## 開発・公開方針
+
+- 通常開発はGitHub上の作業ブランチとPRで進め、型検査・ビルドの成功を確認してからユーザーが手動でマージする。Macローカル実行を通常開発の前提としない
+- マージ後はGitHub Pagesへ自動公開し、公開URLで実際の動作をユーザーが確認する。ローカル起動手順は維持する
+- 詳細な手順は `README.md` の「公開」を参照する
 
 ## 選定理由
 
