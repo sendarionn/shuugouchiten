@@ -1,10 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- 2つの出発駅が合流駅を経て目的駅へ向かうグラフ。明暗どちらのタブでも見えるよう、中間の灰色1色にする -->
-  <path d="M5 5 14 16 5 27M14 16H27" fill="none" stroke="#7c808a" stroke-width="2.5"/>
-  <g fill="#7c808a">
-    <circle cx="5" cy="5" r="4.5"/>
-    <circle cx="5" cy="27" r="4.5"/>
-    <circle cx="14" cy="16" r="4.5"/>
-    <circle cx="27" cy="16" r="4.5"/>
-  </g>
+  <!-- 2つの出発駅が合流駅を経て目的駅へ向かうグラフ。タブの色によらず見えるよう、白に黒の縁取りを付ける -->
+  <defs>
+    <g id="graph">
+      <path d="M6.5 6.5 15 16 6.5 25.5M15 16H25.5" fill="none"/>
+      <circle cx="6.5" cy="6.5" r="3"/>
+      <circle cx="6.5" cy="25.5" r="3"/>
+      <circle cx="15" cy="16" r="3"/>
+      <circle cx="25.5" cy="16" r="3"/>
+    </g>
+  </defs>
+  <use href="#graph" fill="#111113" stroke="#111113" stroke-width="6.5"/>
+  <use href="#graph" fill="#fff" stroke="#fff" stroke-width="2.5"/>
 </svg>
