@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import { DESTINATION_COLOR, MEETING_COLOR, PARTICIPANT_COLORS, participantLabel } from '../lib/display'
 import type { Network } from '../lib/graph'
 import type { Candidate } from '../lib/meeting'
-import type { Route } from '../lib/types'
+import type { Leg, Route } from '../lib/types'
 
 interface Props {
   network: Network
@@ -11,13 +11,15 @@ interface Props {
   destination: number | null
   candidates: Candidate[]
   selected: Candidate | null
+  /** 直行を選択しているときだけ、参加者ごとの直行経路を渡す */
+  direct: Route[] | null
   onPick: (station: number) => void
 }
 
 const pin = (text: string, color: string, shape: string) =>
   L.divIcon({ className: '', iconSize: [28, 28], html: `<div class="pin ${shape}" style="background:${color}"><span>${text}</span></div>` })
 
-export function MapView({ network, origins, destination, candidates, selected, onPick }: Props) {
+export function MapView({ network, origins, destination, candidates, selected, direct, onPick }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const overlay = useRef<L.LayerGroup | null>(null)
@@ -61,11 +63,15 @@ export function MapView({ network, origins, destination, candidates, selected, o
     layer.clearLayers()
     const { stations } = network.data
     const at = (i: number): L.LatLngTuple => [stations[i].lat, stations[i].lon]
+    const pathOf = (leg: Leg) => (leg.kind === 'ride' ? leg.geometries.map((g) => network.geometry(g)) : [[at(leg.from), at(leg.to)]])
+    const drawCasing = (leg: Leg, weight: number) =>
+      L.polyline(pathOf(leg), { color: '#fff', weight: weight + 4, opacity: 0.9, interactive: false }).addTo(layer)
+    const drawLine = (leg: Leg, color: string, weight: number, dash = '2 8') =>
+      L.polyline(pathOf(leg), { color, weight, opacity: 0.95, dashArray: leg.kind === 'walk' ? dash : undefined, interactive: false }).addTo(layer)
     const draw = (route: Route, color: string, weight: number) => {
       for (const leg of route.legs) {
-        const path = leg.kind === 'ride' ? leg.geometries.map((g) => network.geometry(g)) : [[at(leg.from), at(leg.to)]]
-        L.polyline(path, { color: '#fff', weight: weight + 4, opacity: 0.9, interactive: false }).addTo(layer)
-        L.polyline(path, { color, weight, opacity: 0.95, dashArray: leg.kind === 'walk' ? '2 8' : undefined, interactive: false }).addTo(layer)
+        drawCasing(leg, weight)
+        drawLine(leg, color, weight)
       }
     }
     const mark = (station: number, text: string, color: string, shape: string, z: number) =>
@@ -75,6 +81,12 @@ export function MapView({ network, origins, destination, candidates, selected, o
     if (selected) {
       draw(selected.shared, MEETING_COLOR, 8)
       selected.plans.forEach((p, i) => draw(p.toMeeting, PARTICIPANT_COLORS[i], 4))
+    }
+    if (direct) {
+      // 同じ区間を通る参加者の色がすべて見えるよう、先の参加者ほど太い線を下に重ねる
+      const weightOf = (i: number) => 4 + (direct.length - 1 - i) * 3
+      direct.forEach((route, i) => route.legs.forEach((leg) => drawCasing(leg, weightOf(i))))
+      direct.forEach((route, i) => route.legs.forEach((leg) => drawLine(leg, PARTICIPANT_COLORS[i], weightOf(i), `2 ${weightOf(i) + 4}`)))
     }
     candidates.forEach((c) => {
       if (c === selected) return
@@ -87,15 +99,15 @@ export function MapView({ network, origins, destination, candidates, selected, o
     byStation.forEach((people, station) => mark(station, people.map(participantLabel).join(''), PARTICIPANT_COLORS[people[0]], 'round', 200))
     if (destination !== null) mark(destination, '目', DESTINATION_COLOR, 'square', 300)
     if (selected) mark(selected.station, '合', MEETING_COLOR, byStation.has(selected.station) ? 'diamond shifted' : 'diamond', 400)
-  }, [network, origins, destination, candidates, selected])
+  }, [network, origins, destination, candidates, selected, direct])
 
   useEffect(() => {
-    if (!selected || !map.current) return
+    const routes = selected ? [selected.shared, ...selected.plans.map((p) => p.toMeeting)] : direct
+    if (!routes || !map.current) return
     const { stations } = network.data
-    const routes = [selected.shared, ...selected.plans.map((p) => p.toMeeting)]
     const points = routes.flatMap((r) => r.legs.flatMap((l) => (l.kind === 'ride' ? l.stops : [l.from, l.to])))
     map.current.fitBounds(L.latLngBounds(points.map((i) => [stations[i].lat, stations[i].lon])), { padding: [40, 40] })
-  }, [network, selected])
+  }, [network, selected, direct])
 
   return <div ref={container} className="map" role="region" aria-label="路線図" />
 }

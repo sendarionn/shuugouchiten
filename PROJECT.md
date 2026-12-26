@@ -13,7 +13,9 @@
 ## 構成
 
 - TypeScript / React / Vite / Leaflet の静的Webアプリ
-- DB・認証・外部サーバーなし
+- DB・認証・バックエンドなし
+- GitHub Pagesで無料公開（予定URL: https://sendarionn.github.io/shuugouchiten/ ）、商用利用は対象外
+- `.github/workflows/deploy.yml`: `main` へのプッシュ時のビルドと公開
 - `config/`: 対象地域、運行系統、徒歩乗換、直通運転の定義
 - `scripts/`: 国土数値情報の取得と変換
 - `public/data/network.json`: 生成済みの探索用ネットワーク
@@ -36,8 +38,8 @@
 
 ## MVPの範囲
 
-- 含む: 駅検索、地図からの選択、2〜8人の出発駅、合流候補の一覧と経路表示
-- 含まない: アカウント、保存、共有、公開デプロイ、時刻表に基づく同一列車の案内
+- 含む: 駅検索、地図からの選択、2〜8人の出発駅、合流候補の一覧と経路表示、直行経路との比較、GitHub Pagesでの公開
+- 含まない: アカウント、保存、共有、時刻表に基づく同一列車の案内
 
 ## 未決事項
 

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MapView } from './components/MapView'
-import { Results } from './components/Results'
+import { Results, type Selection } from './components/Results'
 import { StationInput } from './components/StationInput'
 import { MAX_PARTICIPANTS, MAX_SHOWN_CANDIDATES } from './config'
 import { DESTINATION_COLOR, PARTICIPANT_COLORS, participantLabel } from './lib/display'
 import { Network } from './lib/graph'
 import { findMeetingPoints, type Candidate, type SearchResult } from './lib/meeting'
-import type { NetworkData } from './lib/types'
+import type { NetworkData, Route } from './lib/types'
 
 type Field = number | 'destination' // 数値は参加者のkey
 interface Participant { key: number; station: number | null }
@@ -41,7 +41,7 @@ function Planner({ network }: { network: Network }) {
   const [destination, setDestination] = useState<number | null>(null)
   const [active, setActive] = useState<Field | null>(0)
   const [search, setSearch] = useState<Search>({ state: 'idle' })
-  const [selected, setSelected] = useState(0)
+  const [selected, setSelected] = useState<Selection>(0)
   const nextKey = useRef(2)
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -86,7 +86,7 @@ function Planner({ network }: { network: Network }) {
     timer.current = window.setTimeout(() => {
       try {
         const result = findMeetingPoints(network, origins, destination)
-        setSelected(0)
+        setSelected(result.status === 'ok' ? 0 : 'direct')
         setSearch({ state: 'done', result, origins, destination })
       } catch (e) {
         setSearch({ state: 'failed', message: e instanceof Error ? e.message : String(e) })
@@ -94,8 +94,9 @@ function Planner({ network }: { network: Network }) {
     }, 30)
   }
 
-  const found = search.state === 'done' && search.result.status === 'ok' ? search.result : null
-  const ranked = found?.candidates ?? NO_CANDIDATES
+  const result = search.state === 'done' ? search.result : null
+  const direct: Route[] | null = result && result.status !== 'no-route' ? result.direct : null
+  const ranked = result?.status === 'ok' ? result.candidates : NO_CANDIDATES
   // 一覧・地図・候補の切り替えで同じ上位候補を使う
   const candidates = useMemo(() => ranked.slice(0, MAX_SHOWN_CANDIDATES), [ranked])
   const origins = useMemo(() => participants.map((p) => p.station), [participants])
@@ -142,16 +143,19 @@ function Planner({ network }: { network: Network }) {
             <p className="message">候補なし: 目的駅より手前で無理なく合流できる駅がありません</p>
           )}
         </div>
-        {search.state === 'done' && found && (
+        {search.state === 'done' && direct && (
           <Results
             key={`${search.origins.join()}-${search.destination}`} network={network} origins={search.origins} destination={search.destination}
-            direct={found.direct} candidates={candidates} selected={selected} onSelect={setSelected}
+            direct={direct} candidates={candidates} selected={selected} onSelect={setSelected}
           />
         )}
       </aside>
       <main>
         {activeLabel && <div className="map-status">地図で選択: {activeLabel}</div>}
-        <MapView network={network} origins={origins} destination={destination} candidates={candidates} selected={candidates[selected] ?? null} onPick={handlePick} />
+        <MapView
+          network={network} origins={origins} destination={destination} candidates={candidates}
+          selected={selected === 'direct' ? null : candidates[selected] ?? null} direct={selected === 'direct' ? direct : null} onPick={handlePick}
+        />
       </main>
     </div>
   )
