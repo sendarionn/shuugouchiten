@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Icon } from './components/icons'
 import { MapView } from './components/MapView'
 import { Results, type Selection } from './components/Results'
 import { StationInput } from './components/StationInput'
@@ -19,13 +20,11 @@ type Search =
 
 const NO_CANDIDATES: Candidate[] = []
 const STEPS: { step: Step; title: string }[] = [
-  { step: 'origins', title: '出発駅を選ぶ' },
-  { step: 'destination', title: '目的駅を選ぶ' },
-  { step: 'result', title: '検索結果' },
+  { step: 'origins', title: '出発駅' },
+  { step: 'destination', title: '目的駅' },
+  { step: 'result', title: '合流駅' },
 ]
 const firstMissing = (people: Participant[]) => people.find((p) => p.station === null)?.key ?? null
-/** 末尾の空欄は追加用で、確定した出発駅には含めない */
-const isSpare = (people: Participant[], index: number) => people.slice(index).every((p) => p.station === null)
 
 export function App() {
   const [network, setNetwork] = useState<Network | null>(null)
@@ -39,7 +38,7 @@ export function App() {
     return () => controller.abort()
   }, [])
   if (loadError) return <p className="boot" role="alert">路線データを読み込めませんでした（{loadError}）</p>
-  if (!network) return <p className="boot">路線データを読み込み中</p>
+  if (!network) return <div className="boot"><span className="spinner" role="status" aria-label="路線データを読み込み中" /></div>
   return <Planner network={network} />
 }
 
@@ -69,28 +68,31 @@ function Planner({ network }: { network: Network }) {
     clearTimeout(timer.current)
     setSearch({ state: 'idle' })
   }
-  /** 末尾の空欄を1つに保ち（最少2欄・上限人数まで）、全欄が確定したら次の空欄を足す */
-  const updateParticipants = (people: Participant[], nextActive: number | null) => {
-    const next = people.filter((_, i) => i < 2 || !isSpare(people, i - 1))
-    if (next.length < 2 || (firstMissing(next) === null && next.length < MAX_PARTICIPANTS)) next.push({ key: nextKey.current++, station: null })
-    setParticipants(next)
-    setActive(next.some((p) => p.key === nextActive) ? nextActive : firstMissing(next))
-    invalidate()
-  }
   const setOrigin = (key: number, station: number | null) => {
     const people = participants.map((p) => (p.key === key ? { ...p, station } : p))
+    setParticipants(people)
     // 駅が決まったら次の未入力欄を、消したらその欄を地図選択の対象にする
-    updateParticipants(people, station === null ? key : null)
+    setActive(station === null ? key : firstMissing(people))
+    invalidate()
   }
   const changeDestination = (station: number | null) => {
     setDestination(station)
     invalidate()
   }
-  const removeParticipant = (key: number) => updateParticipants(participants.filter((p) => p.key !== key), active)
+  const addParticipant = () => {
+    const key = nextKey.current++
+    setParticipants([...participants, { key, station: null }])
+    setActive(key)
+    invalidate()
+  }
+  const removeParticipant = (key: number) => {
+    const people = participants.filter((p) => p.key !== key)
+    setParticipants(people)
+    if (active === key) setActive(firstMissing(people))
+    invalidate()
+  }
 
-  const confirmed = participants.filter((p) => p.station !== null)
-  // 途中の空欄は入力漏れとして扱い、末尾の空欄だけを無視する
-  const ready = confirmed.length >= 2 && participants.every((p, i) => p.station !== null || isSpare(participants, i))
+  const ready = firstMissing(participants) === null
   const goToDestination = () => { if (ready) setStep('destination') }
   const goToOrigins = () => {
     // 入力不備の案内は、出発駅を直すときにも見えるよう残す
@@ -101,13 +103,13 @@ function Planner({ network }: { network: Network }) {
 
   const run = () => {
     const missing = [
-      ...participants.flatMap((p, i) => (p.station === null && (i < 2 || !isSpare(participants, i)) ? [`出発駅${participantLabel(i)}`] : [])),
+      ...participants.flatMap((p, i) => (p.station === null ? [`出発駅${participantLabel(i)}`] : [])),
       ...(destination === null ? ['目的駅'] : []),
     ]
     if (missing.length || destination === null) return setSearch({ state: 'invalid', message: `${missing.join('、')}を選択してください` })
-    const origins = confirmed.map((p) => p.station!)
+    const origins = participants.map((p) => p.station!)
     const same = origins.flatMap((o, i) => (o === destination ? [participantLabel(i)] : []))
-    if (same.length) return setSearch({ state: 'invalid', message: `${same.join('、')}の出発駅が目的駅と同じです` })
+    if (same.length) return setSearch({ state: 'invalid', message: `${same.join('、')}と目的駅が同じです` })
     setSearch({ state: 'searching' })
     clearTimeout(timer.current)
     // 「検索中」を描画してから計算する
@@ -150,20 +152,24 @@ function Planner({ network }: { network: Network }) {
   return (
     <div className="app">
       <aside>
-        <h1>集合地点</h1>
-        <h2 ref={heading} tabIndex={-1} className="step-title">
-          <span className="muted">ステップ {stepIndex + 1}/{STEPS.length}</span>{STEPS[stepIndex].title}
-        </h2>
+        <h1 className="visually-hidden">集合地点</h1>
+        <header>
+          <div className="steps" aria-hidden="true">{STEPS.map((s, i) => <span key={s.step} className={i <= stepIndex ? 'on' : undefined} />)}</div>
+          {step === 'destination' && <button type="button" className="icon-button" onClick={goToOrigins} aria-label="戻る"><Icon name="back" /></button>}
+          <h2 ref={heading} tabIndex={-1}><span className="visually-hidden">ステップ{stepIndex + 1}/{STEPS.length} </span>{STEPS[stepIndex].title}</h2>
+          {step === 'result' && <button type="button" className="icon-button end" onClick={goToOrigins} aria-label="条件を変更"><Icon name="edit" /></button>}
+        </header>
         {step === 'origins' && (
           <form key="origins" onSubmit={(e) => { e.preventDefault(); goToDestination() }}>
             {participants.map((p, i) => (
               <StationInput
                 key={p.key} network={network} label={`出発駅${participantLabel(i)}`} badge={participantLabel(i)} color={PARTICIPANT_COLORS[i]}
                 value={p.station} active={active === p.key} onActivate={() => setActive(p.key)} onChange={(s) => setOrigin(p.key, s)}
-                onRemove={participants.length > 2 && !isSpare(participants, i) ? () => removeParticipant(p.key) : undefined}
+                onRemove={participants.length > 2 ? () => removeParticipant(p.key) : undefined}
               />
             ))}
-            <button type="submit" className="primary" disabled={!ready}>{STEPS[stepIndex + 1].title}</button>
+            {participants.length < MAX_PARTICIPANTS && <button type="button" className="secondary" onClick={addParticipant}><Icon name="plus" />参加者を追加</button>}
+            <button type="submit" className="primary" disabled={!ready}>{STEPS[1].title}<Icon name="next" /></button>
           </form>
         )}
         {step === 'destination' && (
@@ -172,32 +178,28 @@ function Planner({ network }: { network: Network }) {
               network={network} label="目的駅" badge="目" color={DESTINATION_COLOR}
               value={destination} active onActivate={() => {}} onChange={changeDestination}
             />
-            <div className="actions">
-              <button type="button" onClick={goToOrigins}>戻る</button>
-              <button type="submit" className="primary" disabled={destination === null || search.state === 'searching'}>合流地点を探す</button>
-            </div>
+            <button type="submit" className="primary" disabled={destination === null || search.state === 'searching'}>
+              {STEPS[2].title}{search.state === 'searching' ? <span className="spinner" /> : <Icon name="search" />}
+            </button>
           </form>
         )}
         {step === 'result' && search.state === 'done' && (
-          <div className="conditions">
-            <ul>
-              {search.origins.map((o, i) => (
-                <li key={i}><span className="badge" style={{ background: PARTICIPANT_COLORS[i] }}>{participantLabel(i)}</span>{stationName(o)}</li>
-              ))}
-              <li><span aria-hidden="true">→</span><span className="badge" style={{ background: DESTINATION_COLOR }}>目</span>{stationName(search.destination)}</li>
-            </ul>
-            <button type="button" onClick={goToOrigins}>条件を変更</button>
-          </div>
+          <ul className="conditions">
+            {search.origins.map((o, i) => (
+              <li key={i}><span className="badge" style={{ background: PARTICIPANT_COLORS[i] }}>{participantLabel(i)}</span>{stationName(o)}</li>
+            ))}
+            <li><Icon name="next" /><span className="badge square" style={{ background: DESTINATION_COLOR }}>目</span>{stationName(search.destination)}</li>
+          </ul>
         )}
         <div aria-live="polite">
           {search.state === 'invalid' && <p className="message error">{search.message}</p>}
-          {search.state === 'failed' && <p className="message error">探索中にエラーが発生しました（{search.message}）</p>}
-          {search.state === 'searching' && <p className="message">検索中</p>}
+          {search.state === 'failed' && <p className="message error">探索できませんでした（{search.message}）</p>}
+          {search.state === 'searching' && <p className="visually-hidden">検索中</p>}
           {search.state === 'done' && search.result.status === 'no-route' && (
-            <p className="message error">経路なし: {search.result.participants.map(participantLabel).join('、')}の出発駅から目的駅へ到達できません</p>
+            <p className="message error">経路なし: {search.result.participants.map(participantLabel).join('、')}</p>
           )}
           {search.state === 'done' && search.result.status === 'no-candidate' && (
-            <p className="message">候補なし: 目的駅より手前で無理なく合流できる駅がありません</p>
+            <p className="message">合流候補なし</p>
           )}
         </div>
         {search.state === 'done' && direct && (
@@ -208,7 +210,14 @@ function Planner({ network }: { network: Network }) {
         )}
       </aside>
       <main>
-        {activeLabel && <div className="map-status">地図で選択: {activeLabel}</div>}
+        {activeLabel && (
+          <div className="map-status" role="img" aria-label={`地図で選択: ${activeLabel}`}>
+            <Icon name="pin" />
+            {step === 'destination'
+              ? <span className="badge square" style={{ background: DESTINATION_COLOR }}>目</span>
+              : <span className="badge" style={{ background: PARTICIPANT_COLORS[activeIndex] }}>{participantLabel(activeIndex)}</span>}
+          </div>
+        )}
         <MapView
           network={network} origins={origins} destination={destination} candidates={candidates}
           selected={selected === 'direct' ? null : candidates[selected] ?? null} direct={selected === 'direct' ? direct : null} onPick={handlePick}

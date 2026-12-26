@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from 'react'
 import { normalizeName } from '../lib/display'
 import type { Network } from '../lib/graph'
+import { Icon } from './icons'
 
 interface Props {
   network: Network
@@ -46,11 +47,10 @@ export function StationInput({ network, label, badge, color, value, active, onAc
 
   return (
     <div className={`field${active ? ' active' : ''}`}>
-      <span className="badge" style={{ background: color }}>{badge}</span>
+      <span className={`badge${badge === '目' ? ' square' : ''}`} aria-hidden="true" style={{ background: color }}>{badge}</span>
       <div className="field-body">
-        <label htmlFor={id}>{label}</label>
         <input
-          id={id} type="text" role="combobox" autoComplete="off" placeholder="駅名"
+          id={id} type="text" role="combobox" autoComplete="off" placeholder="駅名" aria-label={label}
           aria-expanded={showList} aria-controls={`${id}-list`} aria-autocomplete="list"
           aria-activedescendant={showList && options.length ? `${id}-${cursor}` : undefined}
           value={text}
@@ -75,7 +75,6 @@ export function StationInput({ network, label, badge, color, value, active, onAc
             }
           }}
         />
-        {value !== null && <div className="field-note">{network.stationServices[value].join('・')}</div>}
         {showList && (
           <ul className="options" id={`${id}-list`} role="listbox" onMouseDown={(e) => e.preventDefault()}>
             {options.length === 0 && <li className="empty">該当する駅がありません</li>}
@@ -92,7 +91,7 @@ export function StationInput({ network, label, badge, color, value, active, onAc
           </ul>
         )}
       </div>
-      {onRemove && <button type="button" className="remove" onClick={onRemove} aria-label={`${label}を削除`}>×</button>}
+      {onRemove && <button type="button" className="icon-button" onClick={onRemove} aria-label={`${label}を削除`}><Icon name="close" /></button>}
     </div>
   )
 }

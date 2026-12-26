@@ -1,5 +1,5 @@
 import L from 'leaflet'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { DESTINATION_COLOR, MEETING_COLOR, PARTICIPANT_COLORS, participantLabel } from '../lib/display'
 import type { Network } from '../lib/graph'
 import type { Candidate } from '../lib/meeting'
@@ -16,6 +16,15 @@ interface Props {
   onPick: (station: number) => void
 }
 
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
+const subscribeDark = (notify: () => void) => {
+  darkQuery.addEventListener('change', notify)
+  return () => darkQuery.removeEventListener('change', notify)
+}
+/** CanvasはCSS変数を解釈できないため、現在の配色での実際の色に直す */
+const resolveColor = (color: string) =>
+  color.replace(/^var\((.+)\)$/, (_, name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim())
+
 const pin = (text: string, color: string, shape: string) =>
   L.divIcon({ className: '', iconSize: [28, 28], html: `<div class="pin ${shape}" style="background:${color}"><span>${text}</span></div>` })
 
@@ -23,6 +32,8 @@ export function MapView({ network, origins, destination, candidates, selected, d
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const overlay = useRef<L.LayerGroup | null>(null)
+  const base = useRef<{ rails: L.Polyline; stations: L.CircleMarker[] } | null>(null)
+  const dark = useSyncExternalStore(subscribeDark, () => darkQuery.matches)
   const pick = useRef(onPick)
   useEffect(() => { pick.current = onPick })
 
@@ -38,10 +49,12 @@ export function MapView({ network, origins, destination, candidates, selected, d
         + network.data.meta.sources.map((s) => `「<a href="${s.page}" target="_blank" rel="noreferrer">${s.title}</a>」（国土交通省）`).join('') + 'を加工して作成',
     }).addTo(m)
     const used = new Set(services.flatMap((s) => s.hops.map(([, g]) => g)))
-    L.polyline([...used].map((g) => geometries[g]), { color: '#64748b', weight: 1.5, opacity: 0.6, interactive: false }).addTo(m)
+    const rails = L.polyline([...used].map((g) => geometries[g]), { weight: 1.5, opacity: 0.6, interactive: false }).addTo(m)
+    const markers: L.CircleMarker[] = []
     stations.forEach((s, i) => {
       if (!s.inScope) return
-      const marker = L.circleMarker([s.lat, s.lon], { radius: 5, color: '#334155', weight: 1.5, fillColor: '#fff', fillOpacity: 1 })
+      const marker = L.circleMarker([s.lat, s.lon], { radius: 5, weight: 1.5, fillOpacity: 1 })
+      markers.push(marker)
       const tip = document.createElement('div')
       const title = document.createElement('strong')
       title.textContent = s.name
@@ -50,12 +63,20 @@ export function MapView({ network, origins, destination, candidates, selected, d
       tip.append(title, lines)
       marker.bindTooltip(tip, { className: 'station-tip' }).on('click', () => pick.current(i)).addTo(m)
     })
+    base.current = { rails, stations: markers }
     overlay.current = L.layerGroup().addTo(m)
     map.current = m
     const observer = new ResizeObserver(() => m.invalidateSize())
     observer.observe(container.current!)
     return () => { observer.disconnect(); m.remove(); map.current = null }
   }, [network])
+
+  // 配色が変わっても地図は作り直さず、線と駅の色だけを替える
+  useEffect(() => {
+    base.current?.rails.setStyle({ color: resolveColor('var(--rail)') })
+    const style = { color: resolveColor('var(--station)'), fillColor: resolveColor('var(--panel)') }
+    base.current?.stations.forEach((m) => m.setStyle(style))
+  }, [network, dark])
 
   useEffect(() => {
     const layer = overlay.current
@@ -65,9 +86,9 @@ export function MapView({ network, origins, destination, candidates, selected, d
     const at = (i: number): L.LatLngTuple => [stations[i].lat, stations[i].lon]
     const pathOf = (leg: Leg) => (leg.kind === 'ride' ? leg.geometries.map((g) => network.geometry(g)) : [[at(leg.from), at(leg.to)]])
     const drawCasing = (leg: Leg, weight: number) =>
-      L.polyline(pathOf(leg), { color: '#fff', weight: weight + 4, opacity: 0.9, interactive: false }).addTo(layer)
+      L.polyline(pathOf(leg), { color: resolveColor('var(--panel)'), weight: weight + 4, opacity: 0.9, interactive: false }).addTo(layer)
     const drawLine = (leg: Leg, color: string, weight: number, dash = '2 8') =>
-      L.polyline(pathOf(leg), { color, weight, opacity: 0.95, dashArray: leg.kind === 'walk' ? dash : undefined, interactive: false }).addTo(layer)
+      L.polyline(pathOf(leg), { color: resolveColor(color), weight, opacity: 0.95, dashArray: leg.kind === 'walk' ? dash : undefined, interactive: false }).addTo(layer)
     const draw = (route: Route, color: string, weight: number) => {
       for (const leg of route.legs) {
         drawCasing(leg, weight)
@@ -90,7 +111,7 @@ export function MapView({ network, origins, destination, candidates, selected, d
     }
     candidates.forEach((c) => {
       if (c === selected) return
-      L.circleMarker(at(c.station), { radius: 7, color: MEETING_COLOR, weight: 3, fillColor: '#fff', fillOpacity: 1 })
+      L.circleMarker(at(c.station), { radius: 7, color: resolveColor(MEETING_COLOR), weight: 3, fillColor: resolveColor('var(--panel)'), fillOpacity: 1 })
         .bindTooltip(stations[c.station].name).on('click', () => pick.current(c.station)).addTo(layer)
     })
     // 同じ駅から出発する参加者は1つのピンにまとめる
@@ -99,7 +120,7 @@ export function MapView({ network, origins, destination, candidates, selected, d
     byStation.forEach((people, station) => mark(station, people.map(participantLabel).join(''), PARTICIPANT_COLORS[people[0]], 'round', 200))
     if (destination !== null) mark(destination, '目', DESTINATION_COLOR, 'square', 300)
     if (selected) mark(selected.station, '合', MEETING_COLOR, byStation.has(selected.station) ? 'diamond shifted' : 'diamond', 400)
-  }, [network, origins, destination, candidates, selected, direct])
+  }, [network, origins, destination, candidates, selected, direct, dark])
 
   useEffect(() => {
     const routes = selected ? [selected.shared, ...selected.plans.map((p) => p.toMeeting)] : direct
