@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MapView } from './components/MapView'
 import { Results } from './components/Results'
 import { StationInput } from './components/StationInput'
-import { CANDIDATES_PER_PAGE, MAX_PARTICIPANTS } from './config'
+import { MAX_PARTICIPANTS, MAX_SHOWN_CANDIDATES } from './config'
 import { DESTINATION_COLOR, PARTICIPANT_COLORS, participantLabel } from './lib/display'
 import { Network } from './lib/graph'
 import { findMeetingPoints, type Candidate, type SearchResult } from './lib/meeting'
@@ -95,17 +95,18 @@ function Planner({ network }: { network: Network }) {
   }
 
   const found = search.state === 'done' && search.result.status === 'ok' ? search.result : null
-  const candidates = found?.candidates ?? NO_CANDIDATES
-  const mapCandidates = useMemo(() => candidates.slice(0, CANDIDATES_PER_PAGE), [candidates])
+  const ranked = found?.candidates ?? NO_CANDIDATES
+  // 一覧・地図・候補の切り替えで同じ上位候補を使う
+  const candidates = useMemo(() => ranked.slice(0, MAX_SHOWN_CANDIDATES), [ranked])
   const origins = useMemo(() => participants.map((p) => p.station), [participants])
 
   // 地図クリック: 選択中の欄があれば駅を設定し、なければ候補の切り替えに使う
   const handlePick = useCallback((station: number) => {
     if (active !== null) return setStation(active, station)
-    const index = mapCandidates.findIndex((c) => c.station === station)
+    const index = candidates.findIndex((c) => c.station === station)
     if (index >= 0) setSelected(index)
   // setStationが参照する状態をすべて依存に含める
-  }, [active, participants, destination, mapCandidates])
+  }, [active, participants, destination, candidates])
 
   const activeIndex = participants.findIndex((p) => p.key === active)
   const activeLabel = active === 'destination' ? '目的駅' : activeIndex >= 0 ? `出発駅${participantLabel(activeIndex)}` : null
@@ -150,7 +151,7 @@ function Planner({ network }: { network: Network }) {
       </aside>
       <main>
         {activeLabel && <div className="map-status">地図で選択: {activeLabel}</div>}
-        <MapView network={network} origins={origins} destination={destination} candidates={mapCandidates} selected={candidates[selected] ?? null} onPick={handlePick} />
+        <MapView network={network} origins={origins} destination={destination} candidates={candidates} selected={candidates[selected] ?? null} onPick={handlePick} />
       </main>
     </div>
   )

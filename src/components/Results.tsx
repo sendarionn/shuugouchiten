@@ -1,5 +1,3 @@
-import { useState } from 'react'
-import { CANDIDATES_PER_PAGE, EVALUATION } from '../config'
 import { detourText, kmText, MEETING_COLOR, minutesText, PARTICIPANT_COLORS, participantLabel, signed } from '../lib/display'
 import type { Network } from '../lib/graph'
 import type { Candidate } from '../lib/meeting'
@@ -17,18 +15,13 @@ interface Props {
 }
 
 export function Results({ network, origins, destination, direct, candidates, selected, onSelect }: Props) {
-  const [shown, setShown] = useState(CANDIDATES_PER_PAGE)
   const name = (station: number) => network.data.stations[station].name
-  const { maxDetour, averageDetour, sharedMinutes } = EVALUATION.weights
   return (
     <section aria-label="合流候補">
-      <h2>合流候補 {candidates.length}件</h2>
-      <p className="muted">
-        所要時間は距離からの概算で、時刻表に基づく案内ではありません<br />
-        暫定順位: 最大迂回×{maxDetour} ＋ 平均迂回×{averageDetour} − 共通区間の時間×{-sharedMinutes} が小さい順
-      </p>
+      <h2>合流候補</h2>
+      <p className="muted">所要時間は距離からの概算で、時刻表に基づく案内ではありません</p>
       <ol className="candidates">
-        {candidates.slice(0, shown).map((c, i) => (
+        {candidates.map((c, i) => (
           <li key={c.station} className={i === selected ? 'selected' : ''}>
             <button type="button" className="summary" aria-expanded={i === selected} onClick={() => onSelect(i)}>
               <span className="rank">{i + 1}</span>
@@ -72,7 +65,6 @@ export function Results({ network, origins, destination, direct, candidates, sel
           </li>
         ))}
       </ol>
-      {shown < candidates.length && <button type="button" onClick={() => setShown(shown + CANDIDATES_PER_PAGE)}>さらに表示</button>}
     </section>
   )
 }

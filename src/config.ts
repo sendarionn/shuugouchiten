@@ -27,4 +27,5 @@ export const EVALUATION = {
 }
 
 export const MAX_PARTICIPANTS = 8
-export const CANDIDATES_PER_PAGE = 10
+/** 一覧と地図に表示する合流候補の上限。探索と順位付けには影響しない */
+export const MAX_SHOWN_CANDIDATES = 3
