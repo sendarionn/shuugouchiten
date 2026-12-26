@@ -1,0 +1,21 @@
+{
+  "name": "東京23区",
+  "sources": {
+    "rail": {
+      "title": "国土数値情報（鉄道データ）2025年度",
+      "asOf": "2025-12-31",
+      "page": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html",
+      "url": "https://nlftp.mlit.go.jp/ksj/gml/data/N02/N02-25/N02-25_GML.zip",
+      "license": "CC BY 4.0"
+    },
+    "boundary": {
+      "title": "国土数値情報（行政区域データ）2026年 東京都",
+      "asOf": "2026-01-01",
+      "page": "https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2026.html",
+      "url": "https://nlftp.mlit.go.jp/ksj/gml/data/N03/N03-2026/N03-20260101_13_GML.zip",
+      "license": "CC BY 4.0"
+    }
+  },
+  "scope": { "municipalityCodeRange": ["13101", "13123"] },
+  "networkBounds": { "west": 139.4, "south": 35.44, "east": 140.12, "north": 35.92 }
+}
