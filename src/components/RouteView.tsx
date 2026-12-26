@@ -1,4 +1,4 @@
-import { kmText, minutesText } from '../lib/display'
+import { minutesText } from '../lib/display'
 import type { Network } from '../lib/graph'
 import type { Route } from '../lib/types'
 
@@ -14,12 +14,12 @@ export function RouteView({ network, route }: { network: Network; route: Route }
           ) : (
             <>
               {name(leg.from)} → {name(leg.to)}
-              <span className="muted"> {leg.through && '直通 '}{leg.service} {leg.stops.length - 1}駅 {kmText(leg.meters)} {minutesText(leg.minutes)}</span>
+              <span className="muted"> {leg.through && '直通 '}{leg.service} {leg.stops.length - 1}駅 {minutesText(leg.minutes)}</span>
             </>
           )}
         </li>
       ))}
-      <li className="muted wait">乗車待ち計 {minutesText(route.waitMinutes)}</li>
+      <li className="muted wait">待ち {minutesText(route.waitMinutes)}</li>
     </ol>
   )
 }
