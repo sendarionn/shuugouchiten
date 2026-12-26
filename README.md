@@ -3,7 +3,7 @@
 異なる駅から共通の目的駅へ向かう人たちが、途中で合流して一緒に移動できる駅を提案するWebアプリ
 東京23区内の駅を対象とし、ブラウザだけで動作する
 
-公開予定URL: https://sendarionn.github.io/shuugouchiten/
+公開URL: https://sendarionn.github.io/shuugouchiten/
 
 ## ローカルでの起動
 
@@ -20,17 +20,19 @@ npm run dev
 
 ## 公開
 
-- `main` へプッシュすると、GitHub Actions（`.github/workflows/deploy.yml`）がビルドし、成功した場合だけ `dist` をGitHub Pagesへ公開する
+- `main` を対象とするPRでは、GitHub Actions（`.github/workflows/verify.yml`）がNode.js 24で `npm ci` と `npm run build`（型検査とビルド）を実行する。PRからは公開しない
+- PRを `main` へマージすると、既存のGitHub Actions（`.github/workflows/deploy.yml`）がビルドし、成功した場合だけ `dist` をGitHub Pagesへ公開する
 - 初回だけ、リポジトリのSettings → Pages → SourceをGitHub Actionsに設定する
 - 手動で再公開する場合は、Actionsの「GitHub Pagesへ公開」で `main` を選んでRun workflowを押す
 
 変更を公開するときの確認手順
 
-1. 登録済みのビルド（`npm run build`）の成功と差分を確認し、`main` へプッシュする
-2. Actionsの「GitHub Pagesへ公開」で、対象コミットのデプロイが成功したことを確認する
-3. 公開URLを開き、駅の選択、地図の表示、直行と合流候補の切り替えを確認する
+1. 作業ブランチで変更し、`main` を対象とするPRを作成する
+2. PRの「PR verification / typecheck-build」が成功したことを確認し、ユーザーが差分を確認して手動でマージする。失敗・未実行の場合はマージしない
+3. Actionsの「GitHub Pagesへ公開」で、対象コミットのデプロイが成功したことを確認する
+4. 公開URLを開き、駅の選択、地図の表示、直行と合流候補の切り替えを確認する
 
-通常はローカルのブラウザでの動作確認を省略できる
+通常の開発・確認はGitHub上と公開URLで完結し、Macでのビルドやローカルブラウザでの動作確認は不要。ローカル起動は必要に応じ利用できる
 
 ## 使い方
 
