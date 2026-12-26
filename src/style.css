@@ -20,6 +20,15 @@ button.primary { background: #111827; border-color: #111827; color: #fff; paddin
 button.primary:hover:not(:disabled) { background: #374151; }
 :focus-visible { outline: 2px solid #1f6feb; outline-offset: 1px; }
 
+.step-title { display: flex; align-items: baseline; gap: 8px; }
+.step-title:focus { outline: none; }
+.actions { display: flex; gap: 8px; }
+.actions .primary { flex: 1; }
+.conditions { display: flex; flex-direction: column; gap: 8px; }
+.conditions ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.conditions li { display: flex; align-items: center; gap: 5px; }
+.conditions .badge { width: 22px; height: 22px; font-size: 11px; }
+
 .field { position: relative; display: flex; gap: 10px; align-items: flex-start; padding: 8px; border: 1px solid #e2e8f0; border-radius: 6px; }
 .field.active { border-color: #1f6feb; background: #eff6ff; }
 .badge { flex: none; width: 26px; height: 26px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 13px; display: grid; place-items: center; }

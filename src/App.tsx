@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { MapView } from './components/MapView'
 import { Results, type Selection } from './components/Results'
 import { StationInput } from './components/StationInput'
@@ -8,17 +8,22 @@ import { Network } from './lib/graph'
 import { findMeetingPoints, type Candidate, type SearchResult } from './lib/meeting'
 import type { NetworkData, Route } from './lib/types'
 
-type Field = number | 'destination' // 数値は参加者のkey
+type Step = 'origins' | 'destination' | 'result'
 interface Participant { key: number; station: number | null }
 type Search =
   | { state: 'idle' }
-  | { state: 'stale' }
   | { state: 'invalid'; message: string }
   | { state: 'searching' }
   | { state: 'failed'; message: string }
   | { state: 'done'; result: SearchResult; origins: number[]; destination: number }
 
 const NO_CANDIDATES: Candidate[] = []
+const STEPS: { step: Step; title: string }[] = [
+  { step: 'origins', title: '出発駅を選ぶ' },
+  { step: 'destination', title: '目的駅を選ぶ' },
+  { step: 'result', title: '検索結果' },
+]
+const firstMissing = (people: Participant[]) => people.find((p) => p.station === null)?.key ?? null
 
 export function App() {
   const [network, setNetwork] = useState<Network | null>(null)
@@ -37,27 +42,41 @@ export function App() {
 }
 
 function Planner({ network }: { network: Network }) {
+  const [step, setStep] = useState<Step>('origins')
   const [participants, setParticipants] = useState<Participant[]>([{ key: 0, station: null }, { key: 1, station: null }])
   const [destination, setDestination] = useState<number | null>(null)
-  const [active, setActive] = useState<Field | null>(0)
+  /** 出発駅入力で地図選択の対象にする参加者のkey */
+  const [active, setActive] = useState<number | null>(0)
   const [search, setSearch] = useState<Search>({ state: 'idle' })
   const [selected, setSelected] = useState<Selection>(0)
   const nextKey = useRef(2)
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
 
+  // 段階が変わると押したボタンが消えるため、見出しへフォーカスを移す
+  const heading = useRef<HTMLHeadingElement>(null)
+  const shownStep = useRef(step)
+  useEffect(() => {
+    if (shownStep.current === step) return
+    shownStep.current = step
+    heading.current?.focus()
+  }, [step])
+
+  /** 実行待ちの探索を取り消し、結果とエラーを消す */
   const invalidate = () => {
     clearTimeout(timer.current)
-    setSearch((s) => (s.state === 'done' || s.state === 'searching' || s.state === 'stale' ? { state: 'stale' } : { state: 'idle' }))
+    setSearch({ state: 'idle' })
   }
-  const setStation = (field: Field, station: number | null) => {
-    const people = participants.map((p) => (p.key === field ? { ...p, station } : p))
-    const goal = field === 'destination' ? station : destination
+  const setOrigin = (key: number, station: number | null) => {
+    const people = participants.map((p) => (p.key === key ? { ...p, station } : p))
     setParticipants(people)
-    setDestination(goal)
+    // 駅が決まったら次の未入力欄を、消したらその欄を地図選択の対象にする
+    setActive(station === null ? key : firstMissing(people))
     invalidate()
-    // 駅が決まったら、次の未入力欄を地図選択の対象にする
-    if (station !== null) setActive(people.find((p) => p.station === null)?.key ?? (goal === null ? 'destination' : null))
+  }
+  const changeDestination = (station: number | null) => {
+    setDestination(station)
+    invalidate()
   }
   const addParticipant = () => {
     const key = nextKey.current++
@@ -66,9 +85,19 @@ function Planner({ network }: { network: Network }) {
     invalidate()
   }
   const removeParticipant = (key: number) => {
-    setParticipants(participants.filter((p) => p.key !== key))
-    if (active === key) setActive(null)
+    const people = participants.filter((p) => p.key !== key)
+    setParticipants(people)
+    if (active === key) setActive(firstMissing(people))
     invalidate()
+  }
+
+  const ready = firstMissing(participants) === null
+  const goToDestination = () => { if (ready) setStep('destination') }
+  const goToOrigins = () => {
+    // 入力不備の案内は、出発駅を直すときにも見えるよう残す
+    if (search.state !== 'invalid') invalidate()
+    setActive(firstMissing(participants))
+    setStep('origins')
   }
 
   const run = () => {
@@ -88,6 +117,7 @@ function Planner({ network }: { network: Network }) {
         const result = findMeetingPoints(network, origins, destination)
         setSelected(result.status === 'ok' ? 0 : 'direct')
         setSearch({ state: 'done', result, origins, destination })
+        setStep('result')
       } catch (e) {
         setSearch({ state: 'failed', message: e instanceof Error ? e.message : String(e) })
       }
@@ -101,41 +131,70 @@ function Planner({ network }: { network: Network }) {
   const candidates = useMemo(() => ranked.slice(0, MAX_SHOWN_CANDIDATES), [ranked])
   const origins = useMemo(() => participants.map((p) => p.station), [participants])
 
-  // 地図クリック: 選択中の欄があれば駅を設定し、なければ候補の切り替えに使う
-  const handlePick = useCallback((station: number) => {
-    if (active !== null) return setStation(active, station)
-    const index = candidates.findIndex((c) => c.station === station)
-    if (index >= 0) setSelected(index)
-  // setStationが参照する状態をすべて依存に含める
-  }, [active, participants, destination, candidates])
+  // 地図クリック: 入力段階ではその段階の駅だけを設定し、結果表示では候補の切り替えに使う
+  const handlePick = (station: number) => {
+    if (step === 'origins') {
+      if (active !== null) setOrigin(active, station)
+    } else if (step === 'destination') {
+      changeDestination(station)
+    } else {
+      const index = candidates.findIndex((c) => c.station === station)
+      if (index >= 0) setSelected(index)
+    }
+  }
 
   const activeIndex = participants.findIndex((p) => p.key === active)
-  const activeLabel = active === 'destination' ? '目的駅' : activeIndex >= 0 ? `出発駅${participantLabel(activeIndex)}` : null
+  const activeLabel = step === 'destination' ? '目的駅' : step === 'origins' && activeIndex >= 0 ? `出発駅${participantLabel(activeIndex)}` : null
+  const stepIndex = STEPS.findIndex((s) => s.step === step)
+  const stationName = (station: number) => network.data.stations[station].name
 
   return (
     <div className="app">
       <aside>
         <h1>集合地点</h1>
-        <form onSubmit={(e) => { e.preventDefault(); run() }}>
-          {participants.map((p, i) => (
+        <h2 ref={heading} tabIndex={-1} className="step-title">
+          <span className="muted">ステップ {stepIndex + 1}/{STEPS.length}</span>{STEPS[stepIndex].title}
+        </h2>
+        {step === 'origins' && (
+          <form key="origins" onSubmit={(e) => { e.preventDefault(); goToDestination() }}>
+            {participants.map((p, i) => (
+              <StationInput
+                key={p.key} network={network} label={`出発駅${participantLabel(i)}`} badge={participantLabel(i)} color={PARTICIPANT_COLORS[i]}
+                value={p.station} active={active === p.key} onActivate={() => setActive(p.key)} onChange={(s) => setOrigin(p.key, s)}
+                onRemove={participants.length > 2 ? () => removeParticipant(p.key) : undefined}
+              />
+            ))}
+            <button type="button" onClick={addParticipant} disabled={participants.length >= MAX_PARTICIPANTS}>参加者を追加</button>
+            <button type="submit" className="primary" disabled={!ready}>次へ</button>
+          </form>
+        )}
+        {step === 'destination' && (
+          <form key="destination" onSubmit={(e) => { e.preventDefault(); run() }}>
             <StationInput
-              key={p.key} network={network} label={`出発駅${participantLabel(i)}`} badge={participantLabel(i)} color={PARTICIPANT_COLORS[i]}
-              value={p.station} active={active === p.key} onActivate={() => setActive(p.key)} onChange={(s) => setStation(p.key, s)}
-              onRemove={participants.length > 2 ? () => removeParticipant(p.key) : undefined}
+              network={network} label="目的駅" badge="目" color={DESTINATION_COLOR}
+              value={destination} active onActivate={() => {}} onChange={changeDestination}
             />
-          ))}
-          <button type="button" onClick={addParticipant} disabled={participants.length >= MAX_PARTICIPANTS}>参加者を追加</button>
-          <StationInput
-            network={network} label="目的駅" badge="目" color={DESTINATION_COLOR}
-            value={destination} active={active === 'destination'} onActivate={() => setActive('destination')} onChange={(s) => setStation('destination', s)}
-          />
-          <button type="submit" className="primary" disabled={search.state === 'searching'}>合流地点を探す</button>
-        </form>
+            <div className="actions">
+              <button type="button" onClick={goToOrigins}>戻る</button>
+              <button type="submit" className="primary" disabled={destination === null || search.state === 'searching'}>合流地点を探す</button>
+            </div>
+          </form>
+        )}
+        {step === 'result' && search.state === 'done' && (
+          <div className="conditions">
+            <ul>
+              {search.origins.map((o, i) => (
+                <li key={i}><span className="badge" style={{ background: PARTICIPANT_COLORS[i] }}>{participantLabel(i)}</span>{stationName(o)}</li>
+              ))}
+              <li><span aria-hidden="true">→</span><span className="badge" style={{ background: DESTINATION_COLOR }}>目</span>{stationName(search.destination)}</li>
+            </ul>
+            <button type="button" onClick={goToOrigins}>条件を変更</button>
+          </div>
+        )}
         <div aria-live="polite">
           {search.state === 'invalid' && <p className="message error">{search.message}</p>}
           {search.state === 'failed' && <p className="message error">探索中にエラーが発生しました（{search.message}）</p>}
           {search.state === 'searching' && <p className="message">検索中</p>}
-          {search.state === 'stale' && <p className="message">条件が変わったため結果を消去しました</p>}
           {search.state === 'done' && search.result.status === 'no-route' && (
             <p className="message error">経路なし: {search.result.participants.map(participantLabel).join('、')}の出発駅から目的駅へ到達できません</p>
           )}
