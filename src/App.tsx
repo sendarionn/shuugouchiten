@@ -24,6 +24,8 @@ const STEPS: { step: Step; title: string }[] = [
   { step: 'result', title: '検索結果' },
 ]
 const firstMissing = (people: Participant[]) => people.find((p) => p.station === null)?.key ?? null
+/** 末尾の空欄は追加用で、確定した出発駅には含めない */
+const isSpare = (people: Participant[], index: number) => people.slice(index).every((p) => p.station === null)
 
 export function App() {
   const [network, setNetwork] = useState<Network | null>(null)
@@ -67,31 +69,28 @@ function Planner({ network }: { network: Network }) {
     clearTimeout(timer.current)
     setSearch({ state: 'idle' })
   }
+  /** 末尾の空欄を1つに保ち（最少2欄・上限人数まで）、全欄が確定したら次の空欄を足す */
+  const updateParticipants = (people: Participant[], nextActive: number | null) => {
+    const next = people.filter((_, i) => i < 2 || !isSpare(people, i - 1))
+    if (next.length < 2 || (firstMissing(next) === null && next.length < MAX_PARTICIPANTS)) next.push({ key: nextKey.current++, station: null })
+    setParticipants(next)
+    setActive(next.some((p) => p.key === nextActive) ? nextActive : firstMissing(next))
+    invalidate()
+  }
   const setOrigin = (key: number, station: number | null) => {
     const people = participants.map((p) => (p.key === key ? { ...p, station } : p))
-    setParticipants(people)
     // 駅が決まったら次の未入力欄を、消したらその欄を地図選択の対象にする
-    setActive(station === null ? key : firstMissing(people))
-    invalidate()
+    updateParticipants(people, station === null ? key : null)
   }
   const changeDestination = (station: number | null) => {
     setDestination(station)
     invalidate()
   }
-  const addParticipant = () => {
-    const key = nextKey.current++
-    setParticipants([...participants, { key, station: null }])
-    setActive(key)
-    invalidate()
-  }
-  const removeParticipant = (key: number) => {
-    const people = participants.filter((p) => p.key !== key)
-    setParticipants(people)
-    if (active === key) setActive(firstMissing(people))
-    invalidate()
-  }
+  const removeParticipant = (key: number) => updateParticipants(participants.filter((p) => p.key !== key), active)
 
-  const ready = firstMissing(participants) === null
+  const confirmed = participants.filter((p) => p.station !== null)
+  // 途中の空欄は入力漏れとして扱い、末尾の空欄だけを無視する
+  const ready = confirmed.length >= 2 && participants.every((p, i) => p.station !== null || isSpare(participants, i))
   const goToDestination = () => { if (ready) setStep('destination') }
   const goToOrigins = () => {
     // 入力不備の案内は、出発駅を直すときにも見えるよう残す
@@ -102,11 +101,11 @@ function Planner({ network }: { network: Network }) {
 
   const run = () => {
     const missing = [
-      ...participants.flatMap((p, i) => (p.station === null ? [`出発駅${participantLabel(i)}`] : [])),
+      ...participants.flatMap((p, i) => (p.station === null && (i < 2 || !isSpare(participants, i)) ? [`出発駅${participantLabel(i)}`] : [])),
       ...(destination === null ? ['目的駅'] : []),
     ]
     if (missing.length || destination === null) return setSearch({ state: 'invalid', message: `${missing.join('、')}を選択してください` })
-    const origins = participants.map((p) => p.station!)
+    const origins = confirmed.map((p) => p.station!)
     const same = origins.flatMap((o, i) => (o === destination ? [participantLabel(i)] : []))
     if (same.length) return setSearch({ state: 'invalid', message: `${same.join('、')}の出発駅が目的駅と同じです` })
     setSearch({ state: 'searching' })
@@ -161,11 +160,10 @@ function Planner({ network }: { network: Network }) {
               <StationInput
                 key={p.key} network={network} label={`出発駅${participantLabel(i)}`} badge={participantLabel(i)} color={PARTICIPANT_COLORS[i]}
                 value={p.station} active={active === p.key} onActivate={() => setActive(p.key)} onChange={(s) => setOrigin(p.key, s)}
-                onRemove={participants.length > 2 ? () => removeParticipant(p.key) : undefined}
+                onRemove={participants.length > 2 && !isSpare(participants, i) ? () => removeParticipant(p.key) : undefined}
               />
             ))}
-            <button type="button" onClick={addParticipant} disabled={participants.length >= MAX_PARTICIPANTS}>参加者を追加</button>
-            <button type="submit" className="primary" disabled={!ready}>次へ</button>
+            <button type="submit" className="primary" disabled={!ready}>{STEPS[stepIndex + 1].title}</button>
           </form>
         )}
         {step === 'destination' && (
