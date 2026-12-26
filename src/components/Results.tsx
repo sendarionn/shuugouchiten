@@ -22,7 +22,6 @@ export function Results({ network, origins, destination, direct, candidates, sel
   const directSelected = selected === 'direct'
   return (
     <section aria-label="検索結果">
-      <h2>検索結果</h2>
       <p className="muted">所要時間は距離からの概算で、時刻表に基づく案内ではありません</p>
       <div className={`choice direct${directSelected ? ' selected' : ''}`}>
         <button type="button" className="summary" aria-expanded={directSelected} onClick={() => onSelect('direct')}>
