@@ -112,6 +112,8 @@ form { display: flex; flex-direction: column; gap: 8px; }
 .conditions { display: flex; flex-wrap: wrap; gap: 8px 14px; }
 .conditions li { display: flex; align-items: center; gap: 6px; }
 section, .candidates { display: flex; flex-direction: column; gap: 8px; }
+.share [role="status"]:empty { display: none; }
+.share input { width: 100%; padding: 8px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--control); color: inherit; font: inherit; font-size: 16px; }
 .choice { border: 1px solid var(--edge); border-radius: var(--radius); }
 .choice.selected { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
 .summary { width: 100%; padding: 10px 12px; border: 0; border-radius: var(--radius); background: none; text-align: left; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: baseline; }
