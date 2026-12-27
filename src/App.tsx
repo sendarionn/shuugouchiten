@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from './components/icons'
 import { MapView } from './components/MapView'
 import { Results, type Selection } from './components/Results'
@@ -7,6 +7,7 @@ import { MAX_PARTICIPANTS, MAX_SHOWN_CANDIDATES } from './config'
 import { DESTINATION_COLOR, PARTICIPANT_COLORS, participantLabel } from './lib/display'
 import { Network } from './lib/graph'
 import { findMeetingPoints, type Candidate, type SearchResult } from './lib/meeting'
+import { clearSharedUrl, readSharedConditions, replaceUrl, sharedUrl } from './lib/share'
 import type { NetworkData, Route } from './lib/types'
 
 type Step = 'origins' | 'destination' | 'result'
@@ -52,7 +53,7 @@ function Planner({ network }: { network: Network }) {
   const [selected, setSelected] = useState<Selection>(0)
   const nextKey = useRef(2)
   const timer = useRef<number | undefined>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const [inputRevision, setInputRevision] = useState(0)
 
   // 段階が変わると押したボタンが消えるため、見出しへフォーカスを移す
   const heading = useRef<HTMLHeadingElement>(null)
@@ -64,9 +65,10 @@ function Planner({ network }: { network: Network }) {
   }, [step])
 
   /** 実行待ちの探索を取り消し、結果とエラーを消す */
-  const invalidate = () => {
+  const invalidate = (conditionsChanged = true) => {
     clearTimeout(timer.current)
     setSearch({ state: 'idle' })
+    if (conditionsChanged) clearSharedUrl()
   }
   const setOrigin = (key: number, station: number | null) => {
     const people = participants.map((p) => (p.key === key ? { ...p, station } : p))
@@ -96,20 +98,21 @@ function Planner({ network }: { network: Network }) {
   const goToDestination = () => { if (ready) setStep('destination') }
   const goToOrigins = () => {
     // 入力不備の案内は、出発駅を直すときにも見えるよう残す
-    if (search.state !== 'invalid') invalidate()
+    if (search.state !== 'invalid') invalidate(false)
     setActive(firstMissing(participants))
     setStep('origins')
   }
 
-  const run = () => {
+  const run = useCallback((people: Participant[], destination: number | null) => {
     const missing = [
-      ...participants.flatMap((p, i) => (p.station === null ? [`出発駅${participantLabel(i)}`] : [])),
+      ...people.flatMap((p, i) => (p.station === null ? [`出発駅${participantLabel(i)}`] : [])),
       ...(destination === null ? ['目的駅'] : []),
     ]
     if (missing.length || destination === null) return setSearch({ state: 'invalid', message: `${missing.join('、')}を選択してください` })
-    const origins = participants.map((p) => p.station!)
+    const origins = people.map((p) => p.station!)
     const same = origins.flatMap((o, i) => (o === destination ? [participantLabel(i)] : []))
     if (same.length) return setSearch({ state: 'invalid', message: `${same.join('、')}と目的駅が同じです` })
+    replaceUrl(sharedUrl(network.data.stations, origins, destination))
     setSearch({ state: 'searching' })
     clearTimeout(timer.current)
     // 「検索中」を描画してから計算する
@@ -123,7 +126,40 @@ function Planner({ network }: { network: Network }) {
         setSearch({ state: 'failed', message: e instanceof Error ? e.message : String(e) })
       }
     }, 30)
-  }
+  }, [network])
+
+  // データ読み込み後の初期表示と、同じページで別の共有URLへ移動した場合に復元する。
+  // StrictModeの再セットアップ時も古い探索タイマーを解除する。
+  useEffect(() => {
+    const restore = () => {
+      clearTimeout(timer.current)
+      const restored = readSharedConditions(network.data.stations, window.location.hash)
+      const people = (restored?.origins ?? [null, null]).map((station, key) => ({ key, station }))
+      const target = restored?.destination ?? null
+      const missing = firstMissing(people)
+      setParticipants(people)
+      nextKey.current = people.length
+      setDestination(target)
+      setActive(missing)
+      setSelected(0)
+      setStep(missing === null ? 'destination' : 'origins')
+      setSearch({ state: 'idle' })
+      // 別のURLを開いた場合には入力欄の検索途中の文字列も破棄する。
+      setInputRevision((previous) => previous + 1)
+      if (restored?.message) {
+        setSearch({ state: 'invalid', message: restored.message })
+      } else if (restored) {
+        // setStateの反映を待たず、復元済みの条件そのものを渡す。
+        run(people, target)
+      }
+    }
+    restore()
+    window.addEventListener('hashchange', restore)
+    return () => {
+      clearTimeout(timer.current)
+      window.removeEventListener('hashchange', restore)
+    }
+  }, [network, run])
 
   const result = search.state === 'done' ? search.result : null
   const direct: Route[] | null = result && result.status !== 'no-route' ? result.direct : null
@@ -160,7 +196,7 @@ function Planner({ network }: { network: Network }) {
           {step === 'result' && <button type="button" className="icon-button end" onClick={goToOrigins} aria-label="条件を変更"><Icon name="edit" /></button>}
         </header>
         {step === 'origins' && (
-          <form key="origins" onSubmit={(e) => { e.preventDefault(); goToDestination() }}>
+          <form key={`origins-${inputRevision}`} onSubmit={(e) => { e.preventDefault(); goToDestination() }}>
             {participants.map((p, i) => (
               <StationInput
                 key={p.key} network={network} label={`出発駅${participantLabel(i)}`} badge={participantLabel(i)} color={PARTICIPANT_COLORS[i]}
@@ -173,7 +209,7 @@ function Planner({ network }: { network: Network }) {
           </form>
         )}
         {step === 'destination' && (
-          <form key="destination" onSubmit={(e) => { e.preventDefault(); run() }}>
+          <form key={`destination-${inputRevision}`} onSubmit={(e) => { e.preventDefault(); run(participants, destination) }}>
             <StationInput
               network={network} label="目的駅" badge="目" color={DESTINATION_COLOR}
               value={destination} active onActivate={() => {}} onChange={changeDestination}
@@ -184,12 +220,15 @@ function Planner({ network }: { network: Network }) {
           </form>
         )}
         {step === 'result' && search.state === 'done' && (
-          <ul className="conditions">
-            {search.origins.map((o, i) => (
-              <li key={i}><span className="badge" style={{ background: PARTICIPANT_COLORS[i] }}>{participantLabel(i)}</span>{stationName(o)}</li>
-            ))}
-            <li><Icon name="next" /><span className="badge square" style={{ background: DESTINATION_COLOR }}>目</span>{stationName(search.destination)}</li>
-          </ul>
+          <>
+            <ul className="conditions">
+              {search.origins.map((o, i) => (
+                <li key={i}><span className="badge" style={{ background: PARTICIPANT_COLORS[i] }}>{participantLabel(i)}</span>{stationName(o)}</li>
+              ))}
+              <li><Icon name="next" /><span className="badge square" style={{ background: DESTINATION_COLOR }}>目</span>{stationName(search.destination)}</li>
+            </ul>
+            <ShareControls url={sharedUrl(network.data.stations, search.origins, search.destination)} />
+          </>
         )}
         <div aria-live="polite">
           {search.state === 'invalid' && <p className="message error">{search.message}</p>}
@@ -224,5 +263,29 @@ function Planner({ network }: { network: Network }) {
         />
       </main>
     </div>
+  )
+}
+
+function ShareControls({ url }: { url: string }) {
+  const [status, setStatus] = useState<'idle' | 'copied' | 'manual'>('idle')
+  const copy = async () => {
+    try {
+      if (!navigator.clipboard) throw new Error('Clipboard unavailable')
+      await navigator.clipboard.writeText(url)
+      setStatus('copied')
+    } catch {
+      setStatus('manual')
+    }
+  }
+  return (
+    <section className="share">
+      <button className="secondary" type="button" onClick={copy}>URLをコピー</button>
+      <p className="muted">URLを知っている人は出発駅・目的駅を確認できます。</p>
+      <div role="status">
+        {status === 'copied' && <p>URLをコピーしました</p>}
+        {status === 'manual' && <p>コピーできませんでした。下のURLをコピーしてください。</p>}
+      </div>
+      {status === 'manual' && <input type="text" aria-label="共有URL" value={url} readOnly onFocus={(e) => e.currentTarget.select()} />}
+    </section>
   )
 }
