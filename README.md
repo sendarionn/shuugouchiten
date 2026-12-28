@@ -44,11 +44,11 @@ npm run dev
 ```mermaid
 flowchart TD
   accTitle: 変更を公開する流れ
-  accDescr: 作業ブランチの変更をPRで検証し、ユーザーのマージ後にGitHub Pagesへ公開して、公開URLで確認する
+  accDescr: 作業ブランチの変更をPRで検証し、マージ後にGitHub Pagesへ公開して、公開URLで確認する
   branch["作業ブランチで変更"] --> pr["mainを対象とするPR"]
   pr --> verify{"型検査とビルド（verify.yml）"}
   verify -- 失敗・未実行 --> branch
-  verify -- 成功 --> merge["ユーザーが差分を確認して手動でマージ"]
+  verify -- 成功 --> merge["ユーザーが差分を確認してマージを判断"]
   merge --> build{"ビルド（deploy.yml）"}
   build -- 失敗 --> branch
   build -- 成功 --> pages["GitHub Pagesへ公開"]
