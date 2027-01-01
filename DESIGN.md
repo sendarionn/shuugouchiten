@@ -30,4 +30,4 @@
 - 時刻表によらない概算であることを伝える
 - 入力条件を変更した場合は、古い探索結果を残さない
 
-現行の詳しい操作、MVPの範囲、未決事項は[README.md](README.md)と[PROJECT.md](PROJECT.md)を参照する。中央の[固有規則](https://github.com/sendarionn/agent-tasks/blob/main/docs/chatgpt/projects/shuugouchiten.md)の設計・仕様、現行MVPの評価と表示、上位3件の合意事項を整理したものであり、中央側の参照整理まではそちらを優先する。
+現行の詳しい操作、MVPの範囲、未決事項は[README.md](README.md)と[PROJECT.md](PROJECT.md)を参照する。製品の設計・表示・操作の詳細は本書を正本とする。本書にない固有の条件と開発・承認の運用は中央の[固有規則](https://github.com/sendarionn/agent-tasks/blob/main/docs/chatgpt/projects/shuugouchiten.md)を参照する。

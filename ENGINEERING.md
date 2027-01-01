@@ -33,4 +33,4 @@
   - 探索は`src/lib/graph.ts`、評価は`src/lib/meeting.ts`を参照する
   - 設定は`src/config.ts`と`config/`、生成処理は`scripts/`を参照する
 
-中央の[固有規則](https://github.com/sendarionn/agent-tasks/blob/main/docs/chatgpt/projects/shuugouchiten.md)の地域拡大、技術構成・費用・データ管理、参照先・データの扱いを整理したものであり、中央側の参照整理まではそちらを優先する。作業・CI・承認の規則は[AGENTS.md](AGENTS.md)を参照する。
+技術・データ方針の詳細は本書を正本とする。本書にない固有の条件と開発・承認の運用は中央の[固有規則](https://github.com/sendarionn/agent-tasks/blob/main/docs/chatgpt/projects/shuugouchiten.md)を参照する。作業・CI・承認の規則は[AGENTS.md](AGENTS.md)を参照する。
